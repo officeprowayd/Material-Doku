@@ -69,7 +69,7 @@ textarea{min-height:90px;resize:vertical}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GR = PDFGen.GRADES;
-const VERSION = 5;
+const VERSION = 6;
 let dbgLog = [], dbgT0 = 0;
 function dbg(m) { const t = ((Date.now() - dbgT0) / 1000).toFixed(1); dbgLog.push(t + 's ' + m); const e = $('#aitxt'); if (e) e.textContent = m + ' (' + t + ' s)'; }
 let lastErr = '';
@@ -170,7 +170,7 @@ function renderEdit() {
 
     <label>Bezeichnung</label><input type="text" id="f-name" value="${esc(cur.name)}" placeholder="z. B. Bierzeltgarnitur">
     <label>Menge</label>
-    <div class="step"><button id="m-">−</button><input type="text" inputmode="numeric" id="f-qty" value="${cur.qty}"><button id="m+">+</button></div>
+    <div class="step"><button id="mminus">−</button><input type="text" inputmode="numeric" id="f-qty" value="${cur.qty}"><button id="mplus">+</button></div>
     <label>Beschreibung</label><textarea id="f-desc" placeholder="Kurzbeschreibung">${esc(cur.desc)}</textarea>
     <label>Zustand (Schulnote)</label>
     <div class="grades">${[1, 2, 3, 4, 5].map(n => `<button data-g="${n}" class="${cur.grade === n ? 'on g' + n : ''}">${n}<small>${GR[n]}</small></button>`).join('')}</div>
@@ -185,8 +185,8 @@ function renderEdit() {
   $('#gal0').onclick = () => takeMain(true);
   if ($('#re')) $('#re').onclick = recognize;
   const q = $('#f-qty');
-  $('#m-').onclick = () => { q.value = Math.max(1, (parseInt(q.value) || 1) - 1); };
-  $('#m+').onclick = () => { q.value = (parseInt(q.value) || 0) + 1; };
+  $('#mminus').onclick = () => { q.value = Math.max(1, (parseInt(q.value) || 1) - 1); };
+  $('#mplus').onclick = () => { q.value = (parseInt(q.value) || 0) + 1; };
   document.querySelectorAll('.grades button').forEach(b => b.onclick = () => { syncFields(); cur.grade = +b.dataset.g; renderEdit(); });
   document.querySelectorAll('.slot').forEach(s => s.onclick = async e => {
     if (e.target.dataset.x) { syncFields(); cur.photos[+e.target.dataset.x] = null; renderEdit(); return; }
@@ -220,7 +220,8 @@ function fetchT(url, opt, ms = 45000) {
 async function recognize() {
   if (busy || !cur.photos[0]) return;
   if (!cfg.key) { toast('Bitte zuerst den API-Key in ⚙ eintragen'); return; }
-  syncFields(); busy = true; lastErr = ''; dbgLog = []; dbgT0 = Date.now(); renderEdit(); dbg('Start');
+  syncFields(); busy = true; lastErr = ''; dbgLog = []; dbgT0 = Date.now();
+  try { renderEdit(); dbg('Start'); } catch (e) { console.error(e); }
   const dog = setTimeout(() => { if (busy) { busy = false; lastErr = 'Zeitüberschreitung bei der Erkennung'; if (view === 'edit') renderEdit(); } }, 60000);
   try {
     dbg('Foto bereit (' + Math.round(cur.photos[0].d.length / 1024) + ' KB)');
