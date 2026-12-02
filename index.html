@@ -37,8 +37,9 @@ textarea{min-height:90px;resize:vertical}
 .slot{aspect-ratio:1;border-radius:12px;background:#e5e7eb;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:13px;text-align:center;overflow:hidden;position:relative}
 .slot img{width:100%;height:100%;object-fit:cover}
 .x{position:absolute;top:4px;right:4px;background:#000a;color:#fff;border:0;border-radius:99px;width:26px;height:26px;font-size:14px}
-.grades{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.grades button{border:2px solid var(--bd);background:#fff;border-radius:10px;padding:8px 0;font-size:20px;font-weight:700}
+.grades{display:grid;grid-template-columns:1fr;gap:6px}
+.grades button{border:2px solid var(--bd);background:#fff;border-radius:10px;padding:10px 14px;font-size:17px;font-weight:600;text-align:left;display:flex;gap:12px;align-items:center}
+.grades button b{font-size:20px;width:22px}
 .grades button small{display:block;font-size:10px;font-weight:500;color:var(--mu)}
 .grades button.on{color:#fff;border-color:transparent}
 .grades button.on small{color:#fff}
@@ -69,7 +70,7 @@ textarea{min-height:90px;resize:vertical}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GR = PDFGen.GRADES;
-const VERSION = 11;
+const VERSION = 12;
 let dbgLog = [], dbgT0 = 0;
 function dbg(m) { const t = ((Date.now() - dbgT0) / 1000).toFixed(1); dbgLog.push(t + 's ' + m); const e = $('#aitxt'); if (e) e.textContent = m + ' (' + t + ' s)'; }
 let lastErr = '';
@@ -140,7 +141,7 @@ async function showList() {
       ${it.photos[0] ? `<img src="${it.photos[0].d}" alt="">` : '<div class="ph"></div>'}
       <div class="t"><b>Los ${it.nr}: ${esc(it.name || '(ohne Bezeichnung)')}</b>
       <small>Menge ${it.qty || 1} · Startpreis ${fmt(it.price)}</small><br>
-      <span class="chip g${it.grade}">Note ${it.grade} · ${GR[it.grade]}</span></div>
+      <span class="chip g${it.grade}">${it.grade} · ${GR[it.grade]}</span></div>
     </div>`).join('') : '<div class="empty">Noch keine Artikel erfasst.<br>Tippe unten auf „Neuer Artikel“.</div>';
   $('#app').innerHTML = list + `<div class="fab">
     ${items.length ? '<button class="b sec" id="pdf">PDF erstellen</button>' : ''}
@@ -172,8 +173,8 @@ function renderEdit(skipSync) {
     <label>Menge</label>
     <div class="step"><button id="mminus">−</button><input type="text" inputmode="numeric" id="f-qty" value="${cur.qty}"><button id="mplus">+</button></div>
     <label>Beschreibung</label><textarea id="f-desc" placeholder="Kurzbeschreibung">${esc(cur.desc)}</textarea>
-    <label>Zustand (Schulnote)</label>
-    <div class="grades">${[1, 2, 3, 4, 5].map(n => `<button data-g="${n}" class="${cur.grade === n ? 'on g' + n : ''}">${n}<small>${GR[n]}</small></button>`).join('')}</div>
+    <label>Zustand</label>
+    <div class="grades">${[1, 2, 3, 4, 5].map(n => `<button data-g="${n}" class="${cur.grade === n ? 'on g' + n : ''}"><b>${n}</b>${GR[n]}</button>`).join('')}</div>
     <label>Startpreis / Mindestgebot (€)</label><input type="text" inputmode="decimal" id="f-price" value="${esc(cur.price === '' ? '' : String(cur.price).replace('.', ','))}" placeholder="optional">
     <label>Weitere Fotos (3)</label>
     <div class="slots">${[1, 2, 3].map(i => `<div class="slot" data-s="${i}">${p[i] ? `<img src="${p[i].d}" alt=""><button class="x" data-x="${i}">✕</button>` : '＋ Foto'}</div>`).join('')}</div>

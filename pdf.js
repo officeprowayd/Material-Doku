@@ -98,7 +98,7 @@ const PDFGen = (function () {
     return lines;
   }
 
-  const GRADES = { 1: 'Sehr gut', 2: 'Gut', 3: 'Befriedigend', 4: 'Ausreichend', 5: 'Defekt' };
+  const GRADES = { 1: 'Neuware', 2: 'So gut wie neu', 3: 'Gebraucht', 4: 'Starke Gebrauchsspuren', 5: 'Defekt' };
   const GCOL = { 1: [0.18, 0.6, 0.3], 2: [0.5, 0.7, 0.2], 3: [0.95, 0.7, 0.1], 4: [0.95, 0.45, 0.1], 5: [0.8, 0.15, 0.15] };
   const ACC = [0.12, 0.31, 0.55];
 
@@ -136,7 +136,7 @@ const PDFGen = (function () {
       const g = it.grade || 0;
       const cells = [
         ['MENGE', String(it.qty || 1)],
-        ['ZUSTAND', g ? `Note ${g} – ${GRADES[g]}` : '–'],
+        ['ZUSTAND', g ? `${g} – ${GRADES[g]}` : '–'],
         ['STARTPREIS', fmtPrice(it.price)]
       ];
       cells.forEach((c, i) => {
@@ -144,7 +144,9 @@ const PDFGen = (function () {
         doc.rect(x, 580, 163, 46, [0.96, 0.96, 0.97]);
         if (i === 1 && g) doc.rect(x, 580, 5, 46, GCOL[g]);
         doc.text(x + 14, 595, c[0], 8, true, [0.45, 0.45, 0.5]);
-        doc.text(x + 14, 615, c[1], 13, true, [0.1, 0.1, 0.1]);
+        let fs = 13;
+        while (fs > 7 && measure(c[1], fs, true) > 163 - 14 - 8) fs -= 0.5;
+        doc.text(x + 14, 615, c[1], fs, true, [0.1, 0.1, 0.1]);
       });
 
       doc.text(M, 652, 'BESCHREIBUNG', 8, true, [0.45, 0.45, 0.5]);
