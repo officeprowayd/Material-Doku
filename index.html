@@ -69,7 +69,7 @@ textarea{min-height:90px;resize:vertical}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GR = PDFGen.GRADES;
-const VERSION = 10;
+const VERSION = 11;
 let dbgLog = [], dbgT0 = 0;
 function dbg(m) { const t = ((Date.now() - dbgT0) / 1000).toFixed(1); dbgLog.push(t + 's ' + m); const e = $('#aitxt'); if (e) e.textContent = m + ' (' + t + ' s)'; }
 let lastErr = '';
@@ -157,9 +157,9 @@ function edit(it) {
   renderEdit();
 }
 
-function renderEdit() {
+function renderEdit(skipSync) {
   const keep = { name: $('#f-name')?.value, desc: $('#f-desc')?.value, price: $('#f-price')?.value };
-  if (keep.name !== undefined) { cur.name = keep.name; cur.desc = keep.desc; cur.price = keep.price; }
+  if (!skipSync && keep.name !== undefined) { cur.name = keep.name; cur.desc = keep.desc; cur.price = keep.price; }
   const p = cur.photos;
   $('#app').innerHTML = `
     <div class="main-ph" id="p0">${p[0] ? `<img src="${p[0].d}" alt="">` : '📷 Hauptfoto aufnehmen<br><small>Der Gegenstand wird automatisch erkannt</small>'}</div>
@@ -249,7 +249,7 @@ async function recognize() {
   if (!cfg.key) { toast('Bitte zuerst den API-Key in ⚙ eintragen'); return; }
   syncFields(); busy = true; lastErr = ''; dbgLog = []; dbgT0 = Date.now();
   try { renderEdit(); dbg('Start'); } catch (e) { console.error(e); }
-  const dog = setTimeout(() => { if (busy) { busy = false; lastErr = 'Zeitüberschreitung bei der Erkennung'; if (view === 'edit') renderEdit(); } }, 240000);
+  const dog = setTimeout(() => { if (busy) { busy = false; lastErr = 'Zeitüberschreitung bei der Erkennung'; if (view === 'edit') renderEdit(true); } }, 240000);
   try {
     dbg('Foto bereit (' + Math.round(cur.photos[0].d.length / 1024) + ' KB)');
     const b64 = cur.photos[0].d.split(',')[1];
@@ -317,7 +317,7 @@ async function recognize() {
     toast('Erkannt – bitte kurz prüfen');
   } catch (e) {
     lastErr = (e.message || 'Unbekannter Fehler') + (navigator.onLine ? '' : ' (kein Internet)');
-  } finally { clearTimeout(dog); busy = false; if (view === 'edit') renderEdit(); }
+  } finally { clearTimeout(dog); busy = false; if (view === 'edit') renderEdit(true); }
 }
 
 async function save() {
