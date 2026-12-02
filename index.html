@@ -69,7 +69,7 @@ textarea{min-height:90px;resize:vertical}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GR = PDFGen.GRADES;
-const VERSION = 6;
+const VERSION = 8;
 let dbgLog = [], dbgT0 = 0;
 function dbg(m) { const t = ((Date.now() - dbgT0) / 1000).toFixed(1); dbgLog.push(t + 's ' + m); const e = $('#aitxt'); if (e) e.textContent = m + ' (' + t + ' s)'; }
 let lastErr = '';
@@ -217,28 +217,54 @@ function fetchT(url, opt, ms = 45000) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   return fetch(url, { ...opt, signal: c.signal }).catch(e => { throw new Error(e.name === 'AbortError' ? 'Zeitüberschreitung (keine Antwort vom Anbieter)' : 'Verbindung fehlgeschlagen: ' + e.message); }).finally(() => clearTimeout(t));
 }
+async function geminiList() {
+  const fallback = [cfg.model, 'gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'];
+  let found = [];
+  try {
+    const r = await fetchT('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': cfg.key } }, 10000);
+    if (r.ok) {
+      const j = await r.json();
+      found = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''))
+        .filter(n => /flash/.test(n) && !/(image|tts|live|audio|embedding|robot|computer|native)/.test(n));
+      // bevorzugt: Alias "latest", dann neuere Versionen vor älteren, Lite zuletzt
+      const ver = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 99; };
+      found.sort((a, b) => (/lite/.test(a) - /lite/.test(b)) || (/latest/.test(b) - /latest/.test(a)) || (ver(b) - ver(a)));
+    }
+  } catch { }
+  return [cfg.model, ...found, ...fallback].filter((m, i, a) => m && a.indexOf(m) === i);
+}
 async function recognize() {
   if (busy || !cur.photos[0]) return;
   if (!cfg.key) { toast('Bitte zuerst den API-Key in ⚙ eintragen'); return; }
   syncFields(); busy = true; lastErr = ''; dbgLog = []; dbgT0 = Date.now();
   try { renderEdit(); dbg('Start'); } catch (e) { console.error(e); }
-  const dog = setTimeout(() => { if (busy) { busy = false; lastErr = 'Zeitüberschreitung bei der Erkennung'; if (view === 'edit') renderEdit(); } }, 60000);
+  const dog = setTimeout(() => { if (busy) { busy = false; lastErr = 'Zeitüberschreitung bei der Erkennung'; if (view === 'edit') renderEdit(); } }, 150000);
   try {
     dbg('Foto bereit (' + Math.round(cur.photos[0].d.length / 1024) + ' KB)');
     const b64 = cur.photos[0].d.split(',')[1];
     let txt;
-    dbg('Sende an ' + cfg.provider + ' (' + cfg.model + ')');
     if (cfg.provider === 'gemini') {
-      const r = await fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
-        body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: PROMPT }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } })
-      });
-      dbg('Antwort Status ' + r.status);
-      if (!r.ok) throw await httpErr(r);
-      const j = await r.json();
-      dbg('Antwort gelesen');
-      txt = ((j.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
+      dbg('Suche verfügbare Modelle');
+      const list = (await geminiList()).slice(0, 6);
+      let lastE;
+      for (const mdl of list) {
+        dbg('Sende an ' + mdl);
+        const r = await fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
+          body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: PROMPT }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } })
+        });
+        dbg(mdl + ': Status ' + r.status);
+        if (r.ok) {
+          const j = await r.json();
+          txt = ((j.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
+          lastE = null; break;
+        }
+        lastE = await httpErr(r);
+        if (![500, 503, 429, 404].includes(r.status)) break;
+        await new Promise(res => setTimeout(res, 1200));
+      }
+      if (lastE) throw lastE;
     } else {
       const r = await fetchT('https://api.anthropic.com/v1/messages', {
         method: 'POST',
