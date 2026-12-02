@@ -69,7 +69,9 @@ textarea{min-height:90px;resize:vertical}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GR = PDFGen.GRADES;
-const VERSION = 4;
+const VERSION = 5;
+let dbgLog = [], dbgT0 = 0;
+function dbg(m) { const t = ((Date.now() - dbgT0) / 1000).toFixed(1); dbgLog.push(t + 's ' + m); const e = $('#aitxt'); if (e) e.textContent = m + ' (' + t + ' s)'; }
 let lastErr = '';
 const MODELS = { claude: 'claude-sonnet-5-5', gemini: 'gemini-flash-latest' };
 const PROMPT = `Du hilfst bei der Erfassung von Material für eine Versteigerung. Erkenne den Hauptgegenstand auf dem Foto und zähle, wie viele gleiche Stücke zu sehen sind.
@@ -163,8 +165,8 @@ function renderEdit() {
     <div class="main-ph" id="p0">${p[0] ? `<img src="${p[0].d}" alt="">` : '📷 Hauptfoto aufnehmen<br><small>Der Gegenstand wird automatisch erkannt</small>'}</div>
     <div class="row" style="margin-top:8px"><button class="b sec" id="gal0" style="padding:10px">Aus Galerie</button>
       ${p[0] ? '<button class="b sec" id="re" style="padding:10px">Neu erkennen</button>' : ''}</div>
-    <div class="ai" id="ai" style="display:${busy ? 'flex' : 'none'}"><div class="spin"></div><span>Erkenne Gegenstand … (max. 45 s)</span></div>
-    ${lastErr && !busy ? `<div class="ai" style="background:#fdecec;color:#8a1c1c;display:block"><b>Erkennung fehlgeschlagen:</b><br>${esc(lastErr)}</div>` : ''}
+    <div class="ai" id="ai" style="display:${busy ? 'flex' : 'none'}"><div class="spin"></div><span id="aitxt">Erkenne Gegenstand …</span></div>
+    ${lastErr && !busy ? `<div class="ai" style="background:#fdecec;color:#8a1c1c;display:block"><b>Erkennung fehlgeschlagen:</b><br>${esc(lastErr)}<br><small>${esc(dbgLog.join(' → '))}</small></div>` : ''}
 
     <label>Bezeichnung</label><input type="text" id="f-name" value="${esc(cur.name)}" placeholder="z. B. Bierzeltgarnitur">
     <label>Menge</label>
@@ -218,22 +220,23 @@ function fetchT(url, opt, ms = 45000) {
 async function recognize() {
   if (busy || !cur.photos[0]) return;
   if (!cfg.key) { toast('Bitte zuerst den API-Key in ⚙ eintragen'); return; }
-  syncFields(); busy = true; lastErr = ''; renderEdit();
+  syncFields(); busy = true; lastErr = ''; dbgLog = []; dbgT0 = Date.now(); renderEdit(); dbg('Start');
   const dog = setTimeout(() => { if (busy) { busy = false; lastErr = 'Zeitüberschreitung bei der Erkennung'; if (view === 'edit') renderEdit(); } }, 60000);
   try {
-    const bin = atob(cur.photos[0].d.split(',')[1]); const u8 = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const small = (await toJpeg(new Blob([u8], { type: 'image/jpeg' }), 1100, .8)).d;
-    const b64 = small.split(',')[1];
+    dbg('Foto bereit (' + Math.round(cur.photos[0].d.length / 1024) + ' KB)');
+    const b64 = cur.photos[0].d.split(',')[1];
     let txt;
+    dbg('Sende an ' + cfg.provider + ' (' + cfg.model + ')');
     if (cfg.provider === 'gemini') {
       const r = await fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
         body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: PROMPT }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } })
       });
+      dbg('Antwort Status ' + r.status);
       if (!r.ok) throw await httpErr(r);
       const j = await r.json();
+      dbg('Antwort gelesen');
       txt = ((j.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
     } else {
       const r = await fetchT('https://api.anthropic.com/v1/messages', {
