@@ -69,7 +69,7 @@ textarea{min-height:90px;resize:vertical}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GR = PDFGen.GRADES;
-const VERSION = 3;
+const VERSION = 4;
 let lastErr = '';
 const MODELS = { claude: 'claude-sonnet-5-5', gemini: 'gemini-flash-latest' };
 const PROMPT = `Du hilfst bei der Erfassung von Material für eine Versteigerung. Erkenne den Hauptgegenstand auf dem Foto und zähle, wie viele gleiche Stücke zu sehen sind.
@@ -219,8 +219,11 @@ async function recognize() {
   if (busy || !cur.photos[0]) return;
   if (!cfg.key) { toast('Bitte zuerst den API-Key in ⚙ eintragen'); return; }
   syncFields(); busy = true; lastErr = ''; renderEdit();
+  const dog = setTimeout(() => { if (busy) { busy = false; lastErr = 'Zeitüberschreitung bei der Erkennung'; if (view === 'edit') renderEdit(); } }, 60000);
   try {
-    const small = await (async () => { const im = new Image(); im.src = cur.photos[0].d; await im.decode(); const s = Math.min(1, 1100 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = im.width * s; c.height = im.height * s; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .8); })();
+    const bin = atob(cur.photos[0].d.split(',')[1]); const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const small = (await toJpeg(new Blob([u8], { type: 'image/jpeg' }), 1100, .8)).d;
     const b64 = small.split(',')[1];
     let txt;
     if (cfg.provider === 'gemini') {
@@ -250,7 +253,7 @@ async function recognize() {
     toast('Erkannt – bitte kurz prüfen');
   } catch (e) {
     lastErr = (e.message || 'Unbekannter Fehler') + (navigator.onLine ? '' : ' (kein Internet)');
-  } finally { busy = false; if (view === 'edit') renderEdit(); }
+  } finally { clearTimeout(dog); busy = false; if (view === 'edit') renderEdit(); }
 }
 
 async function save() {
